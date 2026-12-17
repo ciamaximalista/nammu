@@ -179,6 +179,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $adminCsrfValid = !$csrfRequired || admin_csrf_is_valid($_POST['_nammu_csrf'] ?? '');
     if (!$adminCsrfValid) {
         $error = 'La sesión del formulario ha caducado. Vuelve a intentarlo.';
+        // Si el cuerpo supera post_max_size, PHP descarta todo $_POST (token incluido): no es una sesión caducada.
+        if ($_POST === [] && $_FILES === [] && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            $error = 'El envío es demasiado grande para este servidor (límite post_max_size: ' . ini_get('post_max_size') . '). Reduce el tamaño de la imagen o del archivo y vuelve a intentarlo.';
+        }
     } else {
         $adminActionFile = admin_action_file_for_request($_POST);
         if ($adminActionFile !== '') {

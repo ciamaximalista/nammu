@@ -47,8 +47,10 @@ function admin_start_csrf_form_injection(): void
             return $tag . "\n" . $input;
         }, $html) ?? $html;
         $tokenJson = json_encode(admin_csrf_token(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
-        if (is_string($tokenJson) && stripos($html, '</body>') !== false && stripos($html, 'window.NAMMU_CSRF_TOKEN') === false) {
-            $script = '<script>window.NAMMU_CSRF_TOKEN=' . $tokenJson . ';document.addEventListener("submit",function(e){var f=e.target;if(!f||String(f.method||"").toLowerCase()!=="post"||f.querySelector("input[name=\'_nammu_csrf\']"))return;var i=document.createElement("input");i.type="hidden";i.name="_nammu_csrf";i.value=window.NAMMU_CSRF_TOKEN;f.appendChild(i);},true);</script>';
+        // La marca es el atributo del propio <script>: el JS del panel va incrustado en la página y ya contiene
+        // «window.NAMMU_CSRF_TOKEN» (lo lee), así que buscar ese texto impedía inyectar el token.
+        if (is_string($tokenJson) && stripos($html, '</body>') !== false && stripos($html, 'data-nammu-csrf-token') === false) {
+            $script = '<script data-nammu-csrf-token>window.NAMMU_CSRF_TOKEN=' . $tokenJson . ';document.addEventListener("submit",function(e){var f=e.target;if(!f||String(f.method||"").toLowerCase()!=="post"||f.querySelector("input[name=\'_nammu_csrf\']"))return;var i=document.createElement("input");i.type="hidden";i.name="_nammu_csrf";i.value=window.NAMMU_CSRF_TOKEN;f.appendChild(i);},true);</script>';
             $html = str_ireplace('</body>', $script . '</body>', $html);
         }
         return $html;

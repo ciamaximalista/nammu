@@ -67,6 +67,8 @@
                 var form = document.createElement('form');
                 form.action = 'admin.php?page=resources';
                 form.method = 'post';
+                // multipart: el base64 de la imagen viaja tal cual, sin el sobrecoste del urlencoded.
+                form.enctype = 'multipart/form-data';
                 if (window.NAMMU_CSRF_TOKEN) {
                     appendHidden(form, '_nammu_csrf', window.NAMMU_CSRF_TOKEN);
                 }
@@ -285,7 +287,8 @@
                 submitResourceForm({
                     save_edited_image: '1',
                     image_name: imageName,
-                    image_data: canvas.toDataURL('image/png'),
+                    // Un .jpg se guarda como JPEG: en PNG una foto pesa varias veces más y desborda post_max_size.
+                    image_data: /\.jpe?g$/i.test(imageName) ? canvas.toDataURL('image/jpeg', 0.92) : canvas.toDataURL('image/png'),
                     image_tags: tagsInput ? tagsInput.value : ''
                 });
             }, true);

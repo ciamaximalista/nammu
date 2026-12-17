@@ -9,6 +9,13 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $root = dirname(__DIR__);
+
+// Copias desactivadas a petición del usuario (15-12-2026): mientras exista config/backups-disabled no se hace ninguna copia.
+// Para reactivarlas basta con borrar ese fichero.
+if (is_file($root . '/config/backups-disabled')) {
+    fwrite(STDOUT, "Copias desactivadas (config/backups-disabled).\n");
+    exit(0);
+}
 require_once $root . '/core/helpers.php';
 
 $config = function_exists('nammu_load_config') ? nammu_load_config() : [];

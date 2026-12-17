@@ -5115,15 +5115,45 @@ function nammu_public_subscription_form_is_valid($token, $issuedAt, string $cont
         return false;
     }
     $expected = nammu_public_subscription_form_token($issuedAt, $context);
-    return hash_equals($expected, $token);
+    if (!hash_equals($expected, $token)) {
+        return false;
+    }
+    // Prueba de trabajo que calcula el navegador (ver nammu_public_subscription_hidden_fields_html): los robots que
+    // envían el formulario sin ejecutar JavaScript no la traen y se descartan en silencio, como con el campo trampa.
+    return nammu_public_subscription_proof_is_valid($token, $_POST['subscription_proof'] ?? '');
+}
+
+/** Bits a cero que debe tener sha256(token:prueba). 12 bits son unas 4.000 pruebas: décimas de segundo en un navegador. */
+const NAMMU_SUBSCRIPTION_PROOF_BITS = 12;
+
+function nammu_public_subscription_proof_is_valid(string $token, $proof): bool
+{
+    $proof = is_string($proof) ? trim($proof) : '';
+    if ($token === '' || $proof === '' || strlen($proof) > 20 || !ctype_digit($proof)) {
+        return false;
+    }
+    $hash = hash('sha256', $token . ':' . $proof);
+    $hexChars = intdiv(NAMMU_SUBSCRIPTION_PROOF_BITS, 4);
+    return strncmp($hash, str_repeat('0', $hexChars), $hexChars) === 0;
 }
 
 function nammu_public_subscription_hidden_fields_html(string $context = 'subscribe'): string
 {
     $issuedAt = time();
     $token = nammu_public_subscription_form_token($issuedAt, $context);
+    $prefix = str_repeat('0', intdiv(NAMMU_SUBSCRIPTION_PROOF_BITS, 4));
+    // El navegador calcula la prueba cuando la persona toca el formulario (o al enviarlo, si aún no la tiene).
+    $script = '<script>(function(){var s=document.currentScript,f=s&&s.closest?s.closest("form"):null;if(!f||!window.crypto||!crypto.subtle||!window.TextEncoder)return;'
+        . 'var t=f.querySelector("input[name=subscription_token]"),p=f.querySelector("input[name=subscription_proof]"),w=null;if(!t||!p)return;'
+        . 'function hx(b){var a=new Uint8Array(b),o="";for(var i=0;i<a.length;i++)o+=(a[i]<16?"0":"")+a[i].toString(16);return o}'
+        . 'function go(){if(w)return w;w=(async function(){var e=new TextEncoder(),n=0;while(true){var h=hx(await crypto.subtle.digest("SHA-256",e.encode(t.value+":"+n)));'
+        . 'if(h.indexOf("' . $prefix . '")===0){p.value=String(n);return}n++}})();return w}'
+        . '["focusin","pointerdown","keydown","touchstart"].forEach(function(ev){f.addEventListener(ev,go,{passive:true})});'
+        . 'f.addEventListener("submit",function(ev){if(p.value!=="")return;ev.preventDefault();go().then(function(){HTMLFormElement.prototype.submit.call(f)})})})();</script>'
+        . '<noscript><small>Para suscribirte hace falta tener JavaScript activado.</small></noscript>';
     return '<input type="hidden" name="subscription_issued_at" value="' . htmlspecialchars((string) $issuedAt, ENT_QUOTES, 'UTF-8') . '">' .
-        '<input type="hidden" name="subscription_token" value="' . htmlspecialchars($token, ENT_QUOTES, 'UTF-8') . '">';
+        '<input type="hidden" name="subscription_token" value="' . htmlspecialchars($token, ENT_QUOTES, 'UTF-8') . '">' .
+        '<input type="hidden" name="subscription_proof" value="">' . $script;
 }
 
 function nammu_mailing_unsubscribe_link(string $email): string

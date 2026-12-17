@@ -15,6 +15,10 @@ define('MAILING_RATE_LIMIT_DOMAIN_WINDOW', 3600);
 define('MAILING_RATE_LIMIT_DOMAIN_MAX_ATTEMPTS', 8);
 define('MAILING_RATE_LIMIT_EMAIL_WINDOW', 86400);
 define('MAILING_RATE_LIMIT_EMAIL_MAX_ATTEMPTS', 2);
+define('MAILING_RATE_LIMIT_NET_WINDOW', 86400);
+define('MAILING_RATE_LIMIT_NET_MAX_ATTEMPTS', 4);       // altas al día desde una misma red (/24 en IPv4, /48 en IPv6)
+define('MAILING_RATE_LIMIT_DAILY_WINDOW', 86400);
+define('MAILING_RATE_LIMIT_DAILY_MAX_ATTEMPTS', 40);    // altas al día en todo el sitio
 define('MAILING_PENDING_RESEND_WINDOW', 86400);
 
 function subscription_normalize_email(string $email): string {
@@ -171,6 +175,18 @@ function subscription_client_ip(): string {
     return $remote !== '' ? substr($remote, 0, 64) : 'unknown';
 }
 
+/** Red de la que viene la petición: los ataques de altas falsas rotan direcciones dentro de un mismo rango. */
+function subscription_client_network(string $ip): string {
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+        return implode('.', array_slice(explode('.', $ip), 0, 3)) . '.0/24';
+    }
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+        $packed = @inet_pton($ip);
+        return $packed !== false ? bin2hex(substr($packed, 0, 6)) . '::/48' : '';
+    }
+    return '';
+}
+
 function subscription_email_domain(string $email): string {
     $email = subscription_normalize_email($email);
     $parts = explode('@', $email);
@@ -241,6 +257,11 @@ function subscription_rate_limited(string $email = ''): bool {
     $limited = false;
     $limited = subscription_rate_limit_register($cleaned, 'global', $now, MAILING_RATE_LIMIT_WINDOW, MAILING_RATE_LIMIT_GLOBAL_MAX_ATTEMPTS) || $limited;
     $limited = subscription_rate_limit_register($cleaned, 'ip:' . $ip, $now, MAILING_RATE_LIMIT_WINDOW, MAILING_RATE_LIMIT_MAX_ATTEMPTS) || $limited;
+    $limited = subscription_rate_limit_register($cleaned, 'daily', $now, MAILING_RATE_LIMIT_DAILY_WINDOW, MAILING_RATE_LIMIT_DAILY_MAX_ATTEMPTS) || $limited;
+    $network = subscription_client_network($ip);
+    if ($network !== '') {
+        $limited = subscription_rate_limit_register($cleaned, 'net:' . $network, $now, MAILING_RATE_LIMIT_NET_WINDOW, MAILING_RATE_LIMIT_NET_MAX_ATTEMPTS) || $limited;
+    }
     if ($domain !== '') {
         $limited = subscription_rate_limit_register($cleaned, 'domain:' . $domain, $now, MAILING_RATE_LIMIT_DOMAIN_WINDOW, MAILING_RATE_LIMIT_DOMAIN_MAX_ATTEMPTS) || $limited;
     }

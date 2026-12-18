@@ -3520,7 +3520,8 @@ function nammu_parse_related_slugs_input(string $raw): array
         }
         $slugs[$normalized] = true;
     }
-    return array_keys($slugs);
+    // Las claves numéricas (p. ej. «2026») pasan a ser enteros: devolverlas siempre como texto.
+    return array_map('strval', array_keys($slugs));
 }
 
 /**
